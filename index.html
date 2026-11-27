@@ -343,23 +343,60 @@
 </div>
 
 <script>
-  // ------------------------------------------------------------------
-  // Colle ici les liens directs de téléchargement des APK.
-  //
-  // Astuce pour ne plus jamais avoir à modifier cette page :
-  // nomme toujours le fichier APK généré par ton CI/CD de la même façon
-  // (nom réel de la release baccPRO : "app-release.apk") et utilise l'URL "latest" de GitHub Releases :
-  //   https://github.com/<user>/<repo>/releases/latest/download/<fichier>.apk
-  // Cette URL pointe automatiquement vers le dernier release, donc un
-  // simple "rebuild" suffit — pas besoin de retoucher le lien ici.
-  // ------------------------------------------------------------------
-  const APK_LINKS = {
-    baccpro: "https://github.com/widgerestimable93/baccpro/releases/latest/download/app-release.apk",
-    neufpro: "https://github.com/widgerestimable93/9emePRO/releases/latest/download/9emePRO.apk"
-  };
+  // Résout le fichier APK réellement joint à la dernière release publiée.
+  // Les liens de secours conservent le téléchargement si l’API GitHub est indisponible.
+  const APK_APPS = [
+    {
+      buttonId: 'dl-baccpro',
+      repo: 'widgerestimable93/baccpro',
+      fallback: 'https://github.com/widgerestimable93/baccpro/releases/latest/download/app-release.apk'
+    },
+    {
+      buttonId: 'dl-9pro',
+      repo: 'widgerestimable93/9emePRO',
+      fallback: 'https://github.com/widgerestimable93/9emePRO/releases/latest/download/9emePRO.apk'
+    }
+  ];
 
-  document.getElementById('dl-baccpro').href = APK_LINKS.baccpro;
-  document.getElementById('dl-9pro').href = APK_LINKS.neufpro;
+  async function resolveLatestApk(app) {
+    const button = document.getElementById(app.buttonId);
+    const caption = button?.nextElementSibling;
+    if (!button) return;
+
+    button.href = app.fallback;
+    button.setAttribute('aria-label', 'Télécharger le fichier APK de la dernière release');
+
+    try {
+      const response = await fetch(
+        `https://api.github.com/repos/${app.repo}/releases/latest`,
+        {
+          headers: { Accept: 'application/vnd.github+json' },
+          cache: 'no-store'
+        }
+      );
+      if (!response.ok) throw new Error(`GitHub API ${response.status}`);
+
+      const release = await response.json();
+      const apk = (release.assets || []).find(asset =>
+        asset.name && asset.name.toLowerCase().endsWith('.apk')
+      );
+      if (!apk || !apk.browser_download_url) {
+        throw new Error('Aucun APK dans la dernière release');
+      }
+
+      button.href = apk.browser_download_url;
+      if (caption) {
+        caption.textContent = `Version ${release.tag_name} • ${apk.name} • APK Android`;
+      }
+    } catch (error) {
+      if (caption) {
+        caption.textContent = 'APK de la dernière release • lien direct de secours';
+      }
+      console.warn(`Impossible de lire la release GitHub de ${app.repo}`, error);
+    }
+  }
+
+  APK_APPS.forEach(resolveLatestApk);
 </script>
 
 </body>
